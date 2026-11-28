@@ -193,3 +193,11 @@ code { font-family: var(--mono); font-size: 0.86em; }
 .stage.is-full.idle .fs-bar { opacity: 0; pointer-events: none; }
 .stage.is-full.idle { cursor: none; }
 @media (prefers-reduced-motion: reduce) { .stage.is-full .fs-bar { transition: none; } }
+
+select {
+  font-family: var(--mono); font-size: 0.76rem; color: var(--ink); background: transparent;
+  border: 1px solid var(--ink); padding: 0.45rem 0.5rem; width: 100%; min-width: 0; border-radius: 0;
+}
+#in-msg:empty, #rec-msg:empty { display: none; }
+#rec[aria-pressed="true"], #fs-rec[aria-pressed="true"] { background: #B5403F; color: #fff; border-color: #B5403F; }
+[hidden] { display: none !important; }

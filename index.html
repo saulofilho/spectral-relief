@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=4">
+<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body>
 
@@ -56,8 +56,11 @@
         <button id="fs-open" class="fs-open" aria-label="Fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="fs-bar" role="toolbar" aria-label="Fullscreen controls">
           <button id="fs-play">Play synth</button>
+          <button id="fs-input">Live input</button>
           <button id="fs-colour">Colour · print</button>
           <button id="fs-ink">Ink · halftone</button>
+          <button id="fs-save">Save PNG</button>
+          <button id="fs-rec" aria-pressed="false">Record</button>
           <button id="fs-exit">Exit <span class="label">Esc</span></button>
         </div>
       </div>
@@ -77,7 +80,16 @@
           <button id="freeze" aria-pressed="false">Freeze</button>
         </div>
         <button id="fullscreen" class="wide">Fullscreen <span class="label">F</span></button>
+        <div class="transport">
+          <button id="save">Save PNG</button>
+          <button id="rec" aria-pressed="false">Record</button>
+        </div>
+        <p class="hint" id="rec-msg" aria-live="polite"></p>
         <label class="file">Open audio…<input id="file" type="file" accept="audio/*"></label>
+        <button id="input" class="wide" aria-pressed="false">Live input</button>
+        <div class="row" id="indev-row" hidden><label for="indev">Input device</label><select id="indev"></select></div>
+        <div class="row"><label for="ingain">Input gain <output id="o-ingain"></output></label><input id="ingain" type="range" min="0.25" max="8" step="0.01" value="1"></div>
+        <p class="hint" id="in-msg" aria-live="polite"></p>
         <div class="row">
           <label for="pattern">Pattern <output id="o-pattern">arpeggio</output></label>
           <div class="seg" role="group" aria-label="Synth pattern" id="pattern">
@@ -117,7 +129,7 @@
         <div class="row"><label for="shift">Diagonal drift <output id="o-shift"></output></label><input id="shift" type="range" min="0" max="8" step="0.1" value="3.2"></div>
         <label class="check"><input id="notes" type="checkbox" checked> Annotations in non-photo blue</label>
       </div>
-      <p class="hint">With no sound, the proof runs a simulation of the arpeggio. Audio only starts after you click Play. Press F or double-click the proof for fullscreen; Normal with Trails shows the waves best.</p>
+      <p class="hint">With no sound, the proof runs a simulation of the arpeggio. Audio only starts after you click Play. Live input reads a mic or your audio interface: plug a synth into the line in to draw it. Record saves the proof as video, with its sound. Press F or double-click the proof for fullscreen; Normal with Trails shows the waves best.</p>
     </div>
   </div>
 </section>
@@ -305,6 +317,6 @@
 <footer>Spectral Relief · proof 03 · Web Audio + canvas 2D, no libraries · FM-1 port in C · Max for Live device. Two moodboard references supplied by the study's author; the studies are rendered by the engine.</footer>
 </div>
 
-<script src="assets/spectral-relief.js?v=4"></script>
+<script src="assets/spectral-relief.js?v=5"></script>
 </body>
 </html>

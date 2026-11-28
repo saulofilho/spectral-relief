@@ -6,7 +6,9 @@ halftone, stipple or line screen.
 
 Live site: https://saulofilho.github.io/spectral-relief/
 
-The site has the live proof (a built-in Web Audio synth or an audio file of your own), the moodboard,
+The site has the live proof (a built-in Web Audio synth, an audio file of your own, or live input from
+a mic or an audio interface's line in, so a hardware synth can draw it), PNG and video capture (with
+sound) and fullscreen, the moodboard,
 the sound → landscape specification and previews on two hardware targets: the FM-1's 240 × 240 screen
 and Ableton Live's device strip (Max for Live). Three colour modes: print (one ink, one paper),
 Alpenglow Neon (blue world, one low warm light) and Normal (surface direction as RGB with fading

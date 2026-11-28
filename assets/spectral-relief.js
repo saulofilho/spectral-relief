@@ -21,7 +21,7 @@ for (let i = 0; i < NZ.length; i++) NZ[i] = rnd();
 const vnoise = x => { const i = Math.floor(x), f = x - i, a = NZ[i & 2047], b = NZ[(i + 1) & 2047], s = f * f * (3 - 2 * f); return a + (b - a) * s; };
 
 // ---------------------------------------------------------------- estado
-const par = { colour: "print", trails: 0.6, mode: "am", cell: 4.5, planes: 40, height: 0.48, jag: 0.45, shift: 3.2, notes: true,
+const par = { ingain: 1, colour: "print", trails: 0.6, mode: "am", cell: 4.5, planes: 40, height: 0.48, jag: 0.45, shift: 3.2, notes: true,
   cutoff: 0.55, res: 6, spread: 12, release: 0.45, pattern: "arp" };
 const cutoffHz = () => 80 * Math.pow(9000 / 80, par.cutoff);
 let source = "sim", frozen = false;
@@ -78,12 +78,12 @@ function massif() {
 }
 
 // ---------------------------------------------------------------- áudio
-let ac = null, analyser, inBus, fbuf, schedTimer = null, nextTime = 0, stepIdx = 0, mediaEl = null, mediaNode = null;
+let ac = null, analyser, inBus, masterOut, fbuf, schedTimer = null, nextTime = 0, stepIdx = 0, mediaEl = null, mediaNode = null;
 function initAudio() {
   if (ac) return;
   ac = new (window.AudioContext || window.webkitAudioContext)();
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
-  const master = ac.createGain(); master.gain.value = 0.55;
+  const master = ac.createGain(); master.gain.value = 0.55; masterOut = master;
   inBus = ac.createGain(); inBus.gain.value = 1;
   const dly = ac.createDelay(1.5), fb = ac.createGain(), wet = ac.createGain();
   fb.gain.value = 0.35; wet.gain.value = 0.28;
@@ -139,7 +139,7 @@ function scheduler() {
   while (nextTime < ac.currentTime + 0.12) { scheduleStep(nextTime, stepIdx); nextTime += s16; stepIdx++; }
 }
 function startSynth() {
-  initAudio(); stopFile(); ac.resume();
+  initAudio(); stopFile(); stopInput(); ac.resume();
   nextTime = ac.currentTime + 0.05; stepIdx = 0;
   schedTimer = setInterval(scheduler, 25); scheduler();
   source = "synth";
@@ -147,9 +147,34 @@ function startSynth() {
 function stopSynth() { if (schedTimer) clearInterval(schedTimer); schedTimer = null; if (source === "synth") source = "sim"; }
 function stopFile() { if (mediaEl) { mediaEl.pause(); } if (source === "file") source = "sim"; }
 
+// live input: a mic, or a synth on the audio interface's line in. It goes to its own analyser and
+// never to the speakers (no feedback), and with the browser's voice processing off.
+let inStream = null, inNode = null, inGain = null, inAnalyser = null;
+async function startInput(deviceId) {
+  initAudio(); await ac.resume();
+  stopSynth(); stopFile(); stopInput();
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  if (deviceId) audio.deviceId = { exact: deviceId };
+  inStream = await navigator.mediaDevices.getUserMedia({ audio });
+  if (!inGain) {
+    inGain = ac.createGain();
+    inAnalyser = ac.createAnalyser(); inAnalyser.fftSize = 4096; inAnalyser.smoothingTimeConstant = 0.55;
+    inAnalyser.minDecibels = -96; inAnalyser.maxDecibels = -18;
+    inGain.connect(inAnalyser);
+  }
+  inGain.gain.value = par.ingain;
+  inNode = ac.createMediaStreamSource(inStream); inNode.connect(inGain);
+  source = "input";
+}
+function stopInput() {
+  if (inStream) { for (const t of inStream.getTracks()) t.stop(); inNode.disconnect(); inStream = null; inNode = null; }
+  if (source === "input") source = "sim";
+}
+
 function readSpectrum() {
-  analyser.getByteFrequencyData(fbuf);
-  const binHz = ac.sampleRate / analyser.fftSize; let sum = 0;
+  const an = source === "input" ? inAnalyser : analyser;
+  an.getByteFrequencyData(fbuf);
+  const binHz = ac.sampleRate / an.fftSize; let sum = 0;
   for (let c = 0; c < COLS; c++) {
     const b0 = colFreq(c - 0.5) / binHz, b1 = colFreq(c + 0.5) / binHz; let v;
     if (b1 - b0 < 1) { const b = colFreq(c) / binHz, i = Math.floor(b), f = b - i; v = fbuf[i] * (1 - f) + fbuf[Math.min(i + 1, fbuf.length - 1)] * f; }
@@ -421,7 +446,7 @@ requestAnimationFrame(tick);
 // ---------------------------------------------------------------- UI
 const $ = id => document.getElementById(id);
 function updateReadout() {
-  $("ro-src").innerHTML = `source <b>${source === "sim" ? "simulation" : source === "synth" ? "synth · " + par.pattern : "file"}</b>`;
+  $("ro-src").innerHTML = `source <b>${source === "sim" ? "simulation" : source === "synth" ? "synth · " + par.pattern : source === "input" ? "live input" : "file"}</b>`;
   $("ro-note").innerHTML = `peak <b>${peakInfo ? noteName(peakInfo) + " · " + fmtHz(peakInfo) : "—"}</b>`;
   $("ro-cut").innerHTML = `cutoff <b>${fmtHz(cutoffHz())}</b> · Q <b>${par.res.toFixed(1)}</b>`;
   $("ro-fps").textContent = frozen ? "frozen" : `${fps} fps`;
@@ -430,12 +455,14 @@ const fmts = {
   cutoff: () => fmtHz(cutoffHz()), res: v => v.toFixed(1), spread: v => v + " cents",
   release: v => v.toFixed(2) + " s", cell: v => v.toString() + " px",
   planes: v => v + " layers", height: v => Math.round(v * 100) + "%", jag: v => Math.round(v * 100) + "%",
+  ingain: v => (v >= 1 ? "+" : "") + (20 * Math.log10(v)).toFixed(0) + " dB",
   shift: v => v.toFixed(1) + " px/layer", trails: v => v > 0 ? Math.round(v * 100) + "%" : "off",
 };
 for (const id of Object.keys(fmts)) {
   const el = $(id), out = $("o-" + id);
   const upd = () => { par[id] = parseFloat(el.value); out.textContent = fmts[id](par[id]); dirty = true;
-    if (id === "cell") rebuildAll(); };
+    if (id === "cell") rebuildAll();
+    if (id === "ingain" && inGain) inGain.gain.value = par.ingain; };
   el.addEventListener("input", upd); upd();
 }
 function seg(id, key, labels) {
@@ -455,7 +482,87 @@ $("notes").addEventListener("change", e => { par.notes = e.target.checked; dirty
 $("play").addEventListener("click", () => {
   if (source === "synth") { stopSynth(); $("play").textContent = "Play synth"; }
   else { startSynth(); $("play").textContent = "Stop synth"; if (frozen) toggleFreeze(); }
+  syncInput();
 });
+
+// ---------------------------------------------------------------- live input UI
+function syncInput() {
+  const on = source === "input";
+  $("input").setAttribute("aria-pressed", String(on));
+  $("input").textContent = on ? "Stop input" : "Live input";
+  if ($("fs-input")) $("fs-input").textContent = on ? "Stop input" : "Live input";
+}
+async function listInputs() {
+  const sel = $("indev"), cur = inStream && inStream.getAudioTracks()[0]?.getSettings().deviceId;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+  sel.innerHTML = "";
+  for (const d of devs) { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || "Input " + (sel.length + 1); if (d.deviceId === cur) o.selected = true; sel.append(o); }
+  $("indev-row").hidden = devs.length < 2;
+}
+async function toggleInput(deviceId) {
+  if (source === "input" && !deviceId) { stopInput(); syncInput(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { $("in-msg").textContent = "This browser has no audio input."; return; }
+  try {
+    await startInput(deviceId);
+    $("play").textContent = "Play synth"; $("in-msg").textContent = "";
+    if (frozen) toggleFreeze();
+    await listInputs();
+  } catch (err) {
+    $("in-msg").textContent = err.name === "NotAllowedError" ? "Microphone access was blocked. Allow it in the browser's site settings and try again." : "Could not open the input: " + err.message;
+  }
+  syncInput();
+}
+$("input").addEventListener("click", () => toggleInput());
+$("indev").addEventListener("change", e => toggleInput(e.target.value));
+
+// ---------------------------------------------------------------- capture: PNG and video
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function savePng() {
+  dirty = true;   // the canvas already holds the last frame, annotations included
+  $("cv").toBlob(b => b && download(b, `spectral-relief-${par.colour}-${stamp()}.png`), "image/png");
+}
+let rec = null, recChunks = [], recT0 = 0, recTimer = 0, recDest = null;
+function recType() {
+  const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+}
+function startRec() {
+  const type = recType();
+  if (!type || !$("cv").captureStream) { $("rec-msg").textContent = "This browser can't record the canvas."; return; }
+  const stream = $("cv").captureStream(60);
+  // the sound goes in too: the synth or file from the master bus, the live input as it arrives
+  if (ac) {
+    if (!recDest) recDest = ac.createMediaStreamDestination();
+    try { masterOut.disconnect(recDest); } catch (e) {}
+    try { inGain && inGain.disconnect(recDest); } catch (e) {}
+    masterOut.connect(recDest); if (inGain) inGain.connect(recDest);
+    for (const t of recDest.stream.getAudioTracks()) stream.addTrack(t);
+  }
+  recChunks = [];
+  rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 });
+  rec.ondataavailable = e => e.data.size && recChunks.push(e.data);
+  rec.onstop = () => {
+    const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+    download(new Blob(recChunks, { type: type.split(";")[0] }), `spectral-relief-${par.colour}-${stamp()}.${ext}`);
+    for (const t of stream.getVideoTracks()) t.stop();
+  };
+  rec.start(500); recT0 = performance.now();
+  recTimer = setInterval(syncRec, 250); syncRec();
+}
+function stopRec() { if (rec && rec.state !== "inactive") rec.stop(); rec = null; clearInterval(recTimer); syncRec(); }
+function syncRec() {
+  const on = !!rec, t = on ? Math.floor((performance.now() - recT0) / 1000) : 0;
+  const label = on ? `Stop · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : "Record";
+  for (const id of ["rec", "fs-rec"]) { $(id).textContent = label; $(id).setAttribute("aria-pressed", String(on)); }
+  $("rec-msg").textContent = on ? "" : $("rec-msg").textContent;
+}
+const toggleRec = () => (rec ? stopRec() : startRec());
+$("save").addEventListener("click", savePng);
+$("rec").addEventListener("click", toggleRec);
 function toggleFreeze() { frozen = !frozen; $("freeze").setAttribute("aria-pressed", String(frozen)); dirty = true; if (!frozen) lastPush = performance.now(); }
 $("freeze").addEventListener("click", toggleFreeze);
 
@@ -467,6 +574,7 @@ const fsElement = () => document.fullscreenElement || document.webkitFullscreenE
 let idleT = 0;
 function syncFs() {
   $("fs-play").textContent = source === "synth" ? "Stop synth" : "Play synth";
+  syncInput();
   $("fs-colour").textContent = "Colour · " + par.colour;
   $("fs-ink").textContent = "Ink · " + { am: "halftone", fm: "stipple", line: "lines" }[par.mode];
 }
@@ -497,6 +605,9 @@ $("fs-open").addEventListener("click", enterFull);
 $("fs-exit").addEventListener("click", exitFull);
 $("cv").addEventListener("dblclick", toggleFull);
 $("fs-play").addEventListener("click", () => { $("play").click(); syncFs(); });
+$("fs-input").addEventListener("click", async () => { await toggleInput(); syncFs(); });
+$("fs-save").addEventListener("click", savePng);
+$("fs-rec").addEventListener("click", toggleRec);
 function cycle(id, values, key) {
   const i = values.indexOf(par[key]), next = values[(i + 1) % values.length];
   $(id).querySelector(`button[data-v="${next}"]`).click(); syncFs();
@@ -510,7 +621,7 @@ document.addEventListener("keydown", e => {
 });
 $("file").addEventListener("change", e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
-  initAudio(); stopSynth(); $("play").textContent = "Play synth"; ac.resume();
+  initAudio(); stopSynth(); stopInput(); syncInput(); $("play").textContent = "Play synth"; ac.resume();
   if (!mediaEl) { mediaEl = new Audio(); mediaEl.loop = true; mediaNode = ac.createMediaElementSource(mediaEl); mediaNode.connect(inBus); }
   mediaEl.src = URL.createObjectURL(f); mediaEl.play().catch(() => {});
   source = "file"; if (frozen) toggleFreeze();
