@@ -251,7 +251,7 @@ function makeSurface(canvas, opts = {}) {
     if (opts.fixed) [w, h] = opts.fixed;
     else {
       const r = canvas.getBoundingClientRect(); if (!r.width) return;
-      const cap = canvas.closest(".is-full") ? 1500 : 1100;   // sharper in fullscreen, still under budget
+      const cap = opts.cap || (canvas.closest(".is-full") ? 1500 : 1100);   // sharper in fullscreen, still under budget
       const k = r.width > cap ? cap / r.width : 1;
       w = Math.max(200, Math.round(r.width * k)); h = Math.max(160, Math.round(r.height * k));
     }
@@ -272,7 +272,7 @@ function render(s, phase) {
   const { W, H, px, thr, grain } = s; if (!W) return;
   const P = s.planes(), cell = s.cell(), sc = W / 900;
   const paper = s.opts.paper || PAPER, inkC = s.opts.ink || INK;
-  const offX = par.shift * Math.max(sc, 0.35), baseFront = H * 0.95, stepY = (H * 0.5) / P, amp = H * par.height;
+  const offX = par.shift * Math.max(sc, 0.35), baseFront = H * 0.95, stepY = (H * 0.5) / P, amp = H * (s.opts.height || par.height);
   const mL = W * 0.06, span = W * 0.88 - P * offX;
   if (!s.ridges || s.ridges.length < P * W) s.ridges = new Float32Array(P * W);
   const ridges = s.ridges;
@@ -301,11 +301,12 @@ function render(s, phase) {
   const pr = paper[0], pg = paper[1], pb = paper[2], ir = inkC[0], ig = inkC[1], ib = inkC[2];
   const fogH = Math.max(stepY * 2.2, H * 0.04), crease = 1.5 * Math.max(1, sc), faceFall = 40 * Math.max(0.6, sc);
   const fm = par.mode === "fm", sw = Math.max(1, Math.round(5 * Math.max(sc, 0.5))), GL = grain.length;
-  const alp = par.colour === "alpenglow";
+  const colour = s.opts.colour || par.colour, trailK = s.opts.trails ?? par.trails;   // the intro keeps its own look
+  const alp = colour === "alpenglow";
   if (alp && (!s.sky || s.sky.length !== H)) { s.sky = []; for (let y = 0; y < H; y++) s.sky.push(ramp(SKY, y / H)); }
   const sky = s.sky;
   const q8 = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
-  const nrm = par.colour === "normal", trails = nrm && par.trails > 0, dec = 0.8 + 0.19 * par.trails;
+  const nrm = colour === "normal", trails = nrm && trailK > 0, dec = 0.8 + 0.19 * trailK;
   // trails: what was drawn before fades instead of being erased, like the TORUS canvas that is never cleared
   const putn = (i, r, g, b) => {
     if (trails) { const o = px[i]; r = Math.max(r, (o & 255) * dec); g = Math.max(g, ((o >> 8) & 255) * dec); b = Math.max(b, ((o >> 16) & 255) * dec); }
@@ -406,6 +407,10 @@ function annotate(srf, P, offX, baseFront, stepY, mL, span, sc) {
   }
 }
 
+// intro: the whole first screen, no labels, Normal colour with long trails, a taller and deeper range
+const hero = document.getElementById("hero-cv") && makeSurface(document.getElementById("hero-cv"), {
+  colour: "normal", trails: 0.85, height: 0.56, planes: () => 56, cap: 1400,
+});
 const main = makeSurface(document.getElementById("cv"), { annotate: true });
 // FM-1: tela 240×240 RGB565 → lineatura menor e menos planos
 const fm1 = document.getElementById("hw-fm1") && makeSurface(document.getElementById("hw-fm1"), {
@@ -430,7 +435,7 @@ function tick(now) {
   }
   if (frozen && !dirty) return;
   const phase = frozen ? 0 : clamp((now - lastPush) / PUSH_MS, 0, 1);
-  for (const s of surfaces) if (s.visible || dirty) render(s, phase);
+  for (const s of surfaces) if (!s.off && (s.visible || dirty)) render(s, phase);
   dirty = false;
   const b = findPeak(); peakInfo = b >= 0 ? colFreq(b) : null;
   frames++;
@@ -616,6 +621,7 @@ $("fs-colour").addEventListener("click", () => cycle("colour", ["print", "alpeng
 $("fs-ink").addEventListener("click", () => cycle("mode", ["am", "fm", "line"], "mode"));
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.documentElement.classList.contains("intro-open")) return;
   if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFull(); }
   else if (e.key === "Escape" && stage.classList.contains("is-full")) exitFull();
 });
@@ -649,4 +655,28 @@ function drawTile(id, mode, fog) {
 }
 function drawTiles() { drawTile("t-am", "am"); drawTile("t-fm", "fm"); drawTile("t-line", "line"); drawTile("t-fog", par.mode, true); }
 new ResizeObserver(drawTiles).observe(document.querySelector(".tiles"));
+
+// ---------------------------------------------------------------- intro
+(() => {
+  const intro = document.getElementById("intro"), page = document.querySelector(".wrap");
+  if (!intro) return;
+  // a link to a section (or coming back from one) goes straight to the study
+  if (location.hash) { intro.remove(); if (hero) hero.off = true; return; }
+  page.hidden = true; document.documentElement.classList.add("intro-open");
+  function enter() {
+    if (intro.classList.contains("leaving")) return;
+    page.hidden = false; document.documentElement.classList.remove("intro-open");
+    intro.classList.add("leaving");
+    const done = () => { if (intro.isConnected) intro.remove(); if (hero) hero.off = true; };
+    if (reduceMotion) done();
+    else { intro.addEventListener("transitionend", done, { once: true }); setTimeout(done, 900); }   // whichever comes first
+    window.scrollTo(0, 0); document.getElementById("cv").focus?.();
+  }
+  document.getElementById("enter").addEventListener("click", enter);
+  document.addEventListener("keydown", function onKey(e) {
+    if (!document.body.contains(intro)) { document.removeEventListener("keydown", onKey); return; }
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") { e.preventDefault(); enter(); }
+  });
+  intro.addEventListener("wheel", e => { if (e.deltaY > 30) enter(); }, { passive: true });
+})();
 })();
