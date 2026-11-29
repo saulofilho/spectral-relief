@@ -504,12 +504,24 @@ async function listInputs() {
   for (const d of devs) { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || "Input " + (sel.length + 1); if (d.deviceId === cur) o.selected = true; sel.append(o); }
   $("indev-row").hidden = devs.length < 2;
 }
+// The FM-1 shows up as a USB audio input ("… FM-1"). Live input prefers it over the default mic.
+const FM1 = /\bfm-?1\b/i;
+async function fm1Input() {
+  const devs = await navigator.mediaDevices.enumerateDevices();
+  const d = devs.find(d => d.kind === "audioinput" && FM1.test(d.label));
+  return d ? d.deviceId : null;    // labels are empty until the user allows the mic once
+}
+const currentInput = () => inStream && inStream.getAudioTracks()[0]?.getSettings().deviceId;
 async function toggleInput(deviceId) {
   if (source === "input" && !deviceId) { stopInput(); syncInput(); return; }
   if (!navigator.mediaDevices?.getUserMedia) { $("in-msg").textContent = "This browser has no audio input."; return; }
   try {
-    await startInput(deviceId);
-    $("play").textContent = "Play synth"; $("in-msg").textContent = "";
+    const picked = !deviceId;                          // the button, not the device menu
+    await startInput(deviceId || await fm1Input() || undefined);
+    // first time: the labels only appear after permission, so look again and switch to the FM-1
+    if (picked) { const fm = await fm1Input(); if (fm && fm !== currentInput()) await startInput(fm); }
+    $("play").textContent = "Play synth";
+    $("in-msg").textContent = FM1.test(inStream.getAudioTracks()[0]?.label || "") ? "Reading the FM-1 over USB." : "";
     if (frozen) toggleFreeze();
     await listInputs();
   } catch (err) {
@@ -517,6 +529,15 @@ async function toggleInput(deviceId) {
   }
   syncInput();
 }
+// plugging the FM-1 in while live input is on switches to it; unplugging falls back to the default input
+navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
+  if (source !== "input") return;
+  const fm = await fm1Input(), cur = currentInput();
+  const curGone = !(await navigator.mediaDevices.enumerateDevices()).some(d => d.deviceId === cur);
+  if (fm && fm !== cur) await toggleInput(fm);
+  else if (curGone) { stopInput(); await toggleInput(); }
+  else await listInputs();
+});
 $("input").addEventListener("click", () => toggleInput());
 $("indev").addEventListener("change", e => toggleInput(e.target.value));
 
