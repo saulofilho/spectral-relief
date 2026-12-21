@@ -46,7 +46,22 @@ header .meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
 header p.lede { font-size: 1.15rem; color: var(--ink); }
 
 /* ---------- prova ao vivo ---------- */
-.proof { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 1.5rem; align-items: start; }
+.proof { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+
+/* the console: the proof's controls as an inked equipment panel (assets/console.js) */
+.console { margin-top: 0.4rem; }
+.console svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.console text { font-family: var(--display); font-weight: 700; font-variation-settings: "wdth" 72; letter-spacing: 0.04em; }
+.console text:not([fill]) { fill: var(--ink); }
+.console text.mono { font-family: var(--mono); font-weight: 500; font-variation-settings: normal; letter-spacing: 0.06em; }
+.console .c-turn { cursor: ns-resize; touch-action: none; }
+.console .c-hit { cursor: pointer; touch-action: none; }
+.console-hint { margin-top: -0.4rem; }
+details.panel { border-top: 1px solid var(--ink); padding-top: 0.8rem; }
+details.panel > summary { cursor: pointer; width: max-content; }
+details.panel > summary:focus-visible { outline: 2px solid var(--nonphoto); outline-offset: 2px; }
+details.panel[open] { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.3rem 2rem; }
+details.panel[open] > summary, details.panel > h2, details.panel > .hint { grid-column: 1 / -1; }
 .stage-col { display: grid; gap: 0.6rem; min-width: 0; }
 .stage {
   position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 10;

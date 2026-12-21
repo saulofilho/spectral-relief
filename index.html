@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=10">
 </head>
 <body>
 
@@ -83,7 +83,11 @@
       </div>
     </div>
 
-    <div class="panel">
+    <div class="console" id="console"></div>
+    <p class="hint console-hint">Drag a knob up or down (or scroll over it) to turn it; click keys and switches. The panel drives the same controls listed under Precise controls.</p>
+
+    <details class="panel" id="precise">
+      <summary class="label">Precise controls</summary>
       <h2 id="proof-t" class="label" style="font-size:.72rem">Live proof</h2>
       <div class="group">
         <div class="transport">
@@ -141,7 +145,7 @@
         <label class="check"><input id="notes" type="checkbox" checked> Annotations in non-photo blue</label>
       </div>
       <p class="hint">With no sound, the proof runs a simulation of the arpeggio. Audio only starts after you click Play. Live input reads a mic or your audio interface: plug a synth into the line in to draw it. Record saves the proof as video, with its sound. Press F or double-click the proof for fullscreen; Normal with Trails shows the waves best.</p>
-    </div>
+    </details>
   </div>
 </section>
 
@@ -328,6 +332,7 @@
 <footer>Spectral Relief · proof 03 · Web Audio + canvas 2D, no libraries · FM-1 port in C · Max for Live device. Two moodboard references supplied by the study's author; the studies are rendered by the engine.</footer>
 </div>
 
-<script src="assets/spectral-relief.js?v=8"></script>
+<script src="assets/spectral-relief.js?v=10"></script>
+<script src="assets/console.js?v=10"></script>
 </body>
 </html>

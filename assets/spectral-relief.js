@@ -456,6 +456,8 @@ function updateReadout() {
   $("ro-cut").innerHTML = `cutoff <b>${fmtHz(cutoffHz())}</b> · Q <b>${par.res.toFixed(1)}</b>`;
   $("ro-fps").textContent = frozen ? "frozen" : `${fps} fps`;
 }
+// read-only view of the engine for the console (assets/console.js)
+window.SR = { state: () => ({ cutoff: cutoffHz(), res: par.res, peak: peakInfo, note: peakInfo ? noteName(peakInfo) : "", level: dust, fps, frozen, source }) };
 const fmts = {
   cutoff: () => fmtHz(cutoffHz()), res: v => v.toFixed(1), spread: v => v + " cents",
   release: v => v.toFixed(2) + " s", cell: v => v.toString() + " px",
