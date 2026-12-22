@@ -53,6 +53,7 @@ header p.lede { font-size: 1.15rem; color: var(--ink); }
 .console svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .console text { font-family: var(--display); font-weight: 700; font-variation-settings: "wdth" 72; letter-spacing: 0.04em; }
 .console text:not([fill]) { fill: var(--ink); }
+.console .c-num text { stroke: #EEEDE9; stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 .console text.mono { font-family: var(--mono); font-weight: 500; font-variation-settings: normal; letter-spacing: 0.06em; }
 .console .c-turn { cursor: ns-resize; touch-action: none; }
 .console .c-hit { cursor: pointer; touch-action: none; }

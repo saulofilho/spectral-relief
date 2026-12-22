@@ -57,10 +57,11 @@ await seg("colour", "alpenglow"); await stageShot("colour-alpenglow.png");
 await seg("colour", "normal"); await stageShot("colour-normal.png");
 await seg("colour", "print"); await sleep(1500);
 
+await ev(`document.getElementById("console").scrollIntoView({ block: "center" })`); await sleep(1200);   // the VU needle only runs on screen
 const con = await rectOf("#console svg");
 await shot("console.png", pad(con, 16), 2);
 // close-up of the synth plate and its meter
-await shot("console-detail.png", { x: con.x + con.width * 0.36, y: con.y + con.height * 0.02, width: con.width * 0.62, height: con.height * 0.5 }, 3);
+await shot("console-detail.png", { x: con.x + con.width * 0.30, y: con.y + con.height * 0.02, width: con.width * 0.69, height: con.height * 0.47 }, 3);
 await shot("targets.png", pad(await rectOf(".targets"), 16), 1.5);
 await shot("moodboard.png", pad(await rectOf(".board"), 16), 1);
 

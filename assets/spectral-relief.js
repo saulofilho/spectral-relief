@@ -27,7 +27,7 @@ const cutoffHz = () => 80 * Math.pow(9000 / 80, par.cutoff);
 let source = "sim", frozen = false;
 
 const ring = []; for (let i = 0; i < HMAX; i++) ring.push(new Float32Array(COLS));
-let ringHead = 0, lastPush = performance.now(), dust = 0;
+let ringHead = 0, lastPush = performance.now(), dust = 0, vu = 0;   // vu: mean energy, for the console meter
 const live = new Float32Array(COLS), tmp = new Float32Array(COLS);
 const stored = k => ring[((ringHead - (k - 1)) % HMAX + HMAX) % HMAX];
 const storedIdx = k => ((ringHead - (k - 1)) % HMAX + HMAX) % HMAX;
@@ -430,6 +430,7 @@ function tick(now) {
     let level;
     if (source === "sim") { simSpectrum((now - t0) / 1000); level = 0; for (let c = 0; c < COLS; c++) level += live[c]; level /= COLS; }
     else level = readSpectrum();
+    vu = level;
     dust += (Math.min(1, level * 4) - dust) * 0.08;
     while (now - lastPush > PUSH_MS) { ringHead = (ringHead + 1) % HMAX; ring[ringHead].set(live); lastPush += PUSH_MS; if (now - lastPush > 1000) lastPush = now; }
   }
@@ -457,7 +458,7 @@ function updateReadout() {
   $("ro-fps").textContent = frozen ? "frozen" : `${fps} fps`;
 }
 // read-only view of the engine for the console (assets/console.js)
-window.SR = { state: () => ({ cutoff: cutoffHz(), res: par.res, peak: peakInfo, note: peakInfo ? noteName(peakInfo) : "", level: dust, fps, frozen, source }) };
+window.SR = { state: () => ({ cutoff: cutoffHz(), res: par.res, peak: peakInfo, note: peakInfo ? noteName(peakInfo) : "", level: frozen ? 0 : vu, fps, frozen, source }) };
 const fmts = {
   cutoff: () => fmtHz(cutoffHz()), res: v => v.toFixed(1), spread: v => v + " cents",
   release: v => v.toFixed(2) + " s", cell: v => v.toString() + " px",

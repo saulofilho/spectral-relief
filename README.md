@@ -67,6 +67,9 @@ illustrations. It is SVG drawn by [`assets/console.js`](assets/console.js), with
   selector and five knobs, a VU meter, jacks), READOUT (cutoff, Q, peak, note, frame rate, source) and
   PRINT (colour and ink selectors, six knobs, a print control strip with 10–90% tint patches and
   registration marks).
+- **One projection, one grid.** The panel is seen by a true orthographic camera, square to it and
+  raised 56°: plates stay rectangular, heights rise straight up and every circle becomes the same
+  ellipse. SYNTH and PRINT share their columns, and each row shares one centre line and one label line.
 - **Light from the left.** Knobs are knurled cylinders with a paper band where the light falls and a
   white index stripe down the side. Keys, nuts and the meter bezel have a lit face.
 - **Shadows in two layers.** A short solid core at the foot of each part, then a long fall in the same
@@ -237,7 +240,7 @@ microphone access to secure origins.
 ### Publishing
 
 GitHub Pages serves the `main` branch from the root folder. The `.nojekyll` file makes Pages serve
-the files as they are. The CSS and JS links carry a version (`?v=10`); bump it with any change to
+the files as they are. The CSS and JS links carry a version (`?v=11`); bump it with any change to
 those files, so a new page never runs an old cached script.
 
 ### Regenerating the README images

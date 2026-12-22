@@ -14,11 +14,14 @@ const INK = "#26282D", FACE = "#EEEDE9", PAPER = "#F6F5F1";
 const $ = id => document.getElementById(id);
 
 /* ---------- projection ----------
-   Parts are drawn in panel coordinates; a gently sheared matrix lays the panel down in
-   perspective. Height is a fixed screen direction; m is that direction in panel coordinates, so
-   lifting a point by z is p + m·z and an extruded part is the hull of its base and its top. */
-const MX = { a: 1, b: 0.05, c: -0.26, d: 0.82 };
-const NS = [-0.1, -0.72];
+   A real orthographic camera, square to the panel and raised ELEV degrees above its plane. Widths
+   keep their true size, depth is foreshortened by sin(ELEV) and height rises straight up by
+   cos(ELEV), so plates stay rectangular and every circle becomes the same upright ellipse.
+   Parts are drawn in panel coordinates; m is "up" in those coordinates, so lifting a point by z
+   is p + m·z and an extruded part is the hull of its base and its top. */
+const ELEV = 56 * Math.PI / 180;
+const MX = { a: 1, b: 0, c: 0, d: Math.sin(ELEV) };
+const NS = [0, -Math.cos(ELEV)];
 const det = MX.a * MX.d - MX.b * MX.c;
 const m = [(MX.d * NS[0] - MX.c * NS[1]) / det, (-MX.b * NS[0] + MX.a * NS[1]) / det];
 const mh = (() => { const l = Math.hypot(m[0], m[1]); return [m[0] / l, m[1] / l]; })();
@@ -51,10 +54,10 @@ const cast = (sh, z, k = 1) => hull(sh.concat(sh.map(p => [p[0] + S[0] * z * k, 
 const visible = a => -(Math.cos(a) * mh[0] + Math.sin(a) * mh[1]);
 const lightOn = a => Math.cos(a) * L[0] + Math.sin(a) * L[1];
 // shadows: a short solid core at the foot, then a long fade in the halftone screen
-const shadows = (sh, z) => ({ core: P(cast(sh, z, 0.28)), long: P(cast(sh, z, 1)) });
+const shadows = (sh, z) => ({ core: P(cast(sh, z, 0.1)), long: P(cast(sh, z, 1)) });
 
 /* ---------- printed (static) parts ---------- */
-let ST = "";
+let ST = "", NUM = "";      // NUM: scale numbers, printed above the shadows so they stay readable
 const T = (x, y, s, size = 18, anchor = "middle", fill, cls) =>
   `<text x="${f(x)}" y="${f(y)}" font-size="${size}" text-anchor="${anchor}"${fill ? ` fill="${fill}"` : ""}${cls ? ` class="${cls}"` : ""}>${s}</text>`;
 const mono = (x, y, s, size = 10, anchor = "start") => T(x, y, s, size, anchor, null, "mono");
@@ -63,7 +66,7 @@ function lineLabel(x0, x1, y, s, size = 21, sub) {
   const mid = (x0 + x1) / 2, w = tw(s, size) / 2 + 12;
   ST += ln([x0, y], [mid - w, y], INK, 2.4) + ln([mid + w, y], [x1, y], INK, 2.4) + T(mid, y + size * 0.36, s, size);
   ST += ln([x0, y - 4], [x0, y + 4], INK, 2.4) + ln([x1, y - 4], [x1, y + 4], INK, 2.4);
-  if (sub) ST += mono(x1, y + 17, sub, 10, "end");
+  if (sub) ST += mono(x1, y + 20, sub, 10, "end");
 }
 function panel(x0, y0, x1, y1, tag) {
   ST += path(rect(x0, y0, x1 - x0, y1 - y0), FACE, INK, 2.2);
@@ -81,15 +84,16 @@ function scale(c, r, a0, a1, labels, n = 20) {
   ST += path(arc(c, r - 2.5, a0, a1, 30).concat(arc(c, r - 2.5, a1, a0, 30)), "none", INK, 0.8);
   labels.forEach((s, i) => {
     if (!s) return;
-    const a = a0 + (a1 - a0) * i / (labels.length - 1), p = polar(c, r + 20, a);
-    ST += T(p[0], p[1] + 4.5, s, 12.5);
+    const a = a0 + (a1 - a0) * i / (labels.length - 1), p = polar(c, r + 20 + 6 * Math.max(0, -Math.sin(a)), a);
+    NUM += T(p[0], p[1] + 4.5, s, 12.5);
   });
 }
-function detentLabels(c, r, angles, labels, size = 15) {
+function detentLabels(c, angles, labels, size = 15) {
+  const r = 94;                    // clears the pointer at every detent
   angles.forEach((a, i) => {
-    ST += ln(polar(c, r - 24, a), polar(c, r - 14, a), INK, 2) + path(circ(polar(c, r - 8, a), 1.8, 8), INK);
-    const p = polar(c, r, a), anc = Math.cos(a) > 0.35 ? "start" : Math.cos(a) < -0.35 ? "end" : "middle";
-    ST += T(p[0], p[1] + size * 0.36 + (Math.sin(a) > 0.7 ? 6 : 0), labels[i], size, anc);
+    ST += ln(polar(c, 52, a), polar(c, 64, a), INK, 2);
+    const p = polar(c, r, a);
+    NUM += T(p[0], p[1] + size * 0.36, labels[i], size);
   });
 }
 function regMark(x, y) {
@@ -183,7 +187,7 @@ function PointerKnob(o) {      // chicken-head selector on a round skirt
 }
 
 function Key(o) {      // square legend key with chamfered cap; lit keys are inked and sit lower
-  const k = add(Object.assign({ solid: true, z: 14, w: 118, h: 50, lit: false, down: false }, o));
+  const k = add(Object.assign({ solid: true, z: 14, w: 120, h: 52, lit: false, down: false }, o));
   const zh = () => k.down ? 4 : k.lit ? k.z * 0.45 : k.z;
   k.render = () => {
     const h = zh(), sh = rect(k.x, k.y, k.w, k.h), inner = rect(k.x + 7, k.y + 7, k.w - 14, k.h - 14);
@@ -203,7 +207,7 @@ function Key(o) {      // square legend key with chamfered cap; lit keys are ink
 }
 
 function Toggle(o) {
-  const t = add(Object.assign({ solid: true, state: 0, len: 42, tilt: 0.6 }, o));
+  const t = add(Object.assign({ solid: true, state: 0, len: 36, tilt: 0.55 }, o));
   t.geo = () => {
     const c = [t.x, t.y], sp = t.len * Math.sin(t.tilt) * (t.state ? 1 : -1);
     return { c, tp: [c[0], c[1] + sp], tz: 7 + t.len * Math.cos(t.tilt) };
@@ -273,9 +277,9 @@ function Led(o) {
 }
 
 function Meter(o) {    // VU meter: raised bezel, paper window, arc scale; the needle moves in its own layer
-  const v = add(Object.assign({ solid: true, z: 7, a0: -0.8 * Math.PI, a1: -0.2 * Math.PI }, o));
+  const v = add(Object.assign({ solid: true, z: 7, a0: -0.75 * Math.PI, a1: -0.25 * Math.PI }, o));
   v.pivot = [v.x + v.w / 2, v.y + v.h - 18];
-  v.R = v.h * 0.62;
+  v.R = v.h * 0.5;
   v.render = () => {
     const sh = rect(v.x, v.y, v.w, v.h), z = v.z, win = rect(v.x + 12, v.y + 12, v.w - 24, v.h - 24);
     let s = path(prism(sh, 0, z), INK) + path([lp(sh[3], 1), lp(sh[0], 1), lp(sh[0], z - 1), lp(sh[3], z - 1)], PAPER);
@@ -329,8 +333,9 @@ function seg7(x, y, w, h, ch, dp) {
   return s;
 }
 function Display(o) {   // recessed window: bevelled frame, shaded inner walls, outlined segments
-  const d = add(Object.assign({ flat: true, n: 5, dw: 26, dh: 42, val: "" }, o));
-  d.gap = d.dw * 0.32; d.W = 36 + d.n * d.dw + (d.n - 1) * d.gap; d.H = d.dh + 30;
+  const d = add(Object.assign({ flat: true, n: 5, dw: 24, dh: 42, val: "" }, o));
+  d.gap = d.dw * 0.32; d.H = d.dh + 30;
+  d.pad = (d.W - d.n * d.dw - (d.n - 1) * d.gap) / 2 - 2;     // digits centred in the window (they lean right)
   d.render = () => {
     const { x, y, W, H } = d, i = 9;
     let s = path(rect(x, y, W, H), FACE, INK, 2.6) + path(rect(x + i, y + i, W - 2 * i, H - 2 * i), PAPER, INK, 1.2);
@@ -339,7 +344,7 @@ function Display(o) {   // recessed window: bevelled frame, shaded inner walls, 
     const chars = [];
     for (const ch of d.val) ch === "." && chars.length ? chars[chars.length - 1].dp = true : chars.push({ ch, dp: false });
     while (chars.length < d.n) chars.unshift({ ch: " ", dp: false });
-    chars.slice(-d.n).forEach((c, k) => { s += seg7(x + 19 + k * (d.dw + d.gap), y + 15, d.dw, d.dh, c.ch, c.dp); });
+    chars.slice(-d.n).forEach((c, k) => { s += seg7(x + d.pad + k * (d.dw + d.gap), y + 15, d.dw, d.dh, c.ch, c.dp); });
     return s;
   };
   d.show = v => { if (v !== d.val) { d.val = v; update(d); } };
@@ -354,17 +359,17 @@ function rangeKnob(id, o) {
   k.onChange = v => { el.value = lo + v * (hi - lo); fire(el); };
   el.addEventListener("input", () => { const v = norm(); if (Math.abs(v - k.v) > 0.002) k.set(v); });
   scale([o.x, o.y], (o.skirt ? o.skirt.r : k.r) + 9, k.a0, k.a1, o.marks || ["", "", "", "", ""]);
-  const dy = o.labelDy || 88;
+  const dy = LABEL;
   ST += T(o.x, o.y + dy, o.label, 17);
   if (o.unit) ST += mono(o.x, o.y + dy + 13, o.unit, 9, "middle");
   return k;
 }
-function segKnob(id, x, y, labels) {
+function segKnob(id, x, y, title, labels) {
   const btns = [...$(id).querySelectorAll("button")];
   const idx = () => Math.max(0, btns.findIndex(b => b.getAttribute("aria-pressed") === "true"));
-  // detents fan out below and to the left: the body rises up-left of them and the shadow falls right
-  const angles = labels.map((_, i) => (0.98 - 0.48 * i / (labels.length - 1)) * Math.PI);
-  detentLabels([x, y], 64, angles, labels, 15);
+  const angles = [-145, -90, -35].map(d => d * Math.PI / 180);
+  detentLabels([x, y], angles, labels);
+  ST += T(x, y + LABEL, title, 17);
   const k = PointerKnob({ x, y, angles, idx: idx() });
   k.onChange = i => btns[i].click();
   new MutationObserver(() => { const i = idx(); if (i !== k.idx) k.set(i); }).observe($(id), { attributes: true, subtree: true, attributeFilter: ["aria-pressed"] });
@@ -377,13 +382,17 @@ function key(x, y, label, act, litFn) {
   return k;
 }
 
-/* ---------- layout (panel units) ---------- */
-const W = 1600, H = 740;
+/* ---------- layout (panel units) ----------
+   One grid for everything. Plates have a 40-unit margin. The left plates divide 396 units into three
+   keys or four windows. The right plates share the same columns, COL, so SYNTH and PRINT line up;
+   each row of parts shares one centre line and one label line. */
+const W = 1600, H = 740, LW = 476, RX = 484, R1 = 0, R2 = 338, MID = 190, LABEL = 98;
+const COL = [628, 844, 1000, 1102, 1204, 1306, 1408, 1510];
 const CH = rect(-16, -16, W + 32, H + 32);
 const chassis = `<path d="${P(cast(CH, 18, 1))}" fill="url(#ht-shadow)"/>` + path(prism(CH, -18, 0), INK) + path(CH, INK, INK, 2);
 const PANELS = [
-  panel(0, 0, 470, 330, "SR-01"), panel(478, 0, W, 330, "SR-02"),
-  panel(0, 338, 470, H, "SR-03"), panel(478, 338, W, H, "SR-04"),
+  panel(0, R1, LW, 330, "SR-01"), panel(RX, R1, W, 330, "SR-02"),
+  panel(0, R2, LW, H, "SR-03"), panel(RX, R2, W, H, "SR-04"),
 ];
 PANELS.forEach(p => [[p.x0 + 18, p.y0 + 18], [p.x1 - 18, p.y0 + 18], [p.x0 + 18, p.y1 - 18], [p.x1 - 18, p.y1 - 18]]
   .forEach(([x, y]) => Screw({ x, y })));
@@ -392,62 +401,64 @@ const press = id => () => $(id).click();
 const pressed = id => () => $(id).getAttribute("aria-pressed") === "true";
 let st = { source: "sim", frozen: false, level: 0 };
 
-/* transport */
-lineLabel(40, 430, 40, "TRANSPORT", 21, "MODULE 1001 · PROOF CONTROL");
-key(36, 80, "PLAY", press("play"), () => st.source === "synth");
-key(176, 80, "FREEZE", press("freeze"), pressed("freeze"));
-key(316, 80, "INPUT", press("input"), pressed("input"));
-key(36, 162, "FILE", press("file"), () => st.source === "file");
-key(176, 162, "SAVE", press("save"), () => false);
-key(316, 162, "REC", press("rec"), pressed("rec"));
-key(36, 244, "FULL", press("fullscreen"), () => false);
-const notes = Toggle({ x: 262, y: 272, state: $("notes").checked ? 0 : 1 });
+/* transport: 3 × 3, keys 120 × 52 */
+lineLabel(40, 436, 40, "TRANSPORT", 21, "MODULE 1001");
+const kx = [40, 178, 316], ky = [82, 158, 234];
+key(kx[0], ky[0], "PLAY", press("play"), () => st.source === "synth");
+key(kx[1], ky[0], "FREEZE", press("freeze"), pressed("freeze"));
+key(kx[2], ky[0], "INPUT", press("input"), pressed("input"));
+key(kx[0], ky[1], "FILE", press("file"), () => st.source === "file");
+key(kx[1], ky[1], "SAVE", press("save"), () => false);
+key(kx[2], ky[1], "REC", press("rec"), pressed("rec"));
+key(kx[0], ky[2], "FULL", press("fullscreen"), () => false);
+const notes = Toggle({ x: 268, y: 272, state: $("notes").checked ? 0 : 1 });
 notes.click = () => $("notes").click();
 $("notes").addEventListener("change", () => { notes.state = $("notes").checked ? 0 : 1; update(notes); });
-ST += T(234, 256, "NOTES", 15, "end") + T(234, 300, "OFF", 15, "end");
-const sig = Led({ x: 392, y: 262 });
-ST += T(392, 296, "SIG", 14);
+ST += T(238, 262, "NOTES", 15, "end") + T(238, 288, "OFF", 15, "end");
+const sig = Led({ x: 376, y: 256 });
+ST += T(376, 288, "SIG", 15);
 
 /* synth */
-lineLabel(512, 1566, 40, "SYNTH", 21, "MODULE 1005 · VOLTAGE CONTROLLED FILTER");
-segKnob("pattern", 604, 176, ["ARP", "PAD", "ACID"]);
-const pct = ["0", "", "5", "", "10"];
-rangeKnob("cutoff", { x: 750, y: 178, r: 31, h: 46, skirt: { r: 50, h: 10 }, label: "CUTOFF", unit: "80 HZ – 9 KHZ", marks: ["0", "2", "4", "6", "8", "10"], labelDy: 98 });
-rangeKnob("res", { x: 912, y: 186, r: 25, h: 40, label: "RES", unit: "Q", marks: pct });
-rangeKnob("spread", { x: 1040, y: 186, r: 25, h: 40, label: "DETUNE", unit: "CENTS", marks: pct });
-rangeKnob("release", { x: 1168, y: 186, r: 25, h: 40, label: "RELEASE", unit: "SEC", marks: pct });
-rangeKnob("ingain", { x: 1296, y: 186, r: 25, h: 40, label: "IN GAIN", unit: "DB", marks: ["-12", "", "", "", "+18"] });
-const meter = Meter({ x: 1376, y: 70, w: 190, h: 150 });
-[["IN", 1404], ["L", 1470], ["R", 1536]].forEach(([s, x]) => { Jack({ x, y: 262 }); ST += T(x, 302, s, 13); });
+lineLabel(524, 1560, 40, "SYNTH", 21, "MODULE 1005 · VOLTAGE CONTROLLED FILTER");
+const KN = { r: 22, h: 34 }, pct = ["0", "", "5", "", "10"];
+segKnob("pattern", COL[0], MID, "PATTERN", ["ARP", "PAD", "ACID"]);
+rangeKnob("cutoff", { x: COL[1], y: MID, r: 31, h: 38, skirt: { r: 48, h: 8 }, label: "CUTOFF", unit: "80 HZ – 9 KHZ", marks: ["0", "2", "4", "6", "8", "10"] });
+rangeKnob("res", { x: COL[2], y: MID, ...KN, label: "RES", unit: "Q", marks: pct });
+rangeKnob("spread", { x: COL[3], y: MID, ...KN, label: "DETUNE", unit: "CENTS", marks: pct });
+rangeKnob("release", { x: COL[4], y: MID, ...KN, label: "RELEASE", unit: "SEC", marks: pct });
+rangeKnob("ingain", { x: COL[5], y: MID, ...KN, label: "IN GAIN", unit: "DB", marks: ["-12", "", "", "", "+18"] });
+const MC = (COL[6] + COL[7]) / 2;
+const meter = Meter({ x: MC - 95, y: 84, w: 190, h: 130 });
+[["IN", COL[6] - 14], ["L", MC], ["R", COL[7] + 14]].forEach(([s, x]) => { Jack({ x, y: 252 }); ST += T(x, MID + LABEL, s, 15); });
 
-/* readout */
-lineLabel(40, 430, 378, "READOUT", 21, "MODULE 1016 · METERS");
-const dCut = Display({ x: 34, y: 420, n: 5 }), dQ = Display({ x: 256, y: 420, n: 3 });
-const dPeak = Display({ x: 34, y: 528, n: 5 }), dFps = Display({ x: 356, y: 528, n: 2 });
-ST += T(36, 412, "CUTOFF HZ", 13, "start") + T(258, 412, "Q", 13, "start") + T(36, 520, "PEAK HZ", 13, "start")
-  + T(256, 520, "NOTE", 13, "start") + T(358, 520, "FPS", 13, "start");
-const note = Slot({ x: 256, y: 534, w: 90, h: 64, legend: "" });
-ST += T(36, 632, "SOURCE", 13, "start");
-const srcs = ["SIM", "SYNTH", "INPUT", "FILE"].map((s, i) => Slot({ x: 34 + i * 102, y: 640, w: 92, h: 30, legend: s }));
+/* readout: four windows of 90 with 12 between them */
+lineLabel(40, 436, R2 + 40, "READOUT", 21, "MODULE 1016");
+const wx = i => 40 + i * 102;
+const dCut = Display({ x: wx(0), y: 428, W: 192 }), dQ = Display({ x: wx(2), y: 428, W: 192 });
+const dPeak = Display({ x: wx(0), y: 532, W: 192 }), dFps = Display({ x: wx(3), y: 532, W: 90, n: 2 });
+ST += T(wx(0), 420, "CUTOFF HZ", 13, "start") + T(wx(2), 420, "Q", 13, "start") + T(wx(0), 524, "PEAK HZ", 13, "start")
+  + T(wx(2), 524, "NOTE", 13, "start") + T(wx(3), 524, "FPS", 13, "start") + T(wx(0), 628, "SOURCE", 13, "start");
+const note = Slot({ x: wx(2), y: 532, w: 90, h: 72, legend: "" });
+const srcs = ["SIM", "SYNTH", "INPUT", "FILE"].map((s, i) => Slot({ x: wx(i), y: 636, w: 90, h: 34, legend: s }));
 const srcKey = { sim: 0, synth: 1, input: 2, file: 3 };
 
 /* print */
-lineLabel(512, 1566, 378, "PRINT", 21, "MODULE 1036 · SCREEN AND INK");
-segKnob("colour", 604, 506, ["PRINT", "ALPEN", "NORMAL"]);
-segKnob("mode", 796, 506, ["DOT", "STIPPLE", "LINE"]);
+lineLabel(524, 1560, R2 + 40, "PRINT", 21, "MODULE 1036 · SCREEN AND INK");
+segKnob("colour", COL[0], R2 + MID, "COLOUR", ["PRINT", "ALPEN", "NORMAL"]);
+segKnob("mode", COL[1], R2 + MID, "INK", ["DOT", "STIPPLE", "LINE"]);
 [["cell", "SCREEN", "PX", ["3", "", "", "", "10"]], ["planes", "DEPTH", "LAYERS", ["10", "", "", "", "64"]], ["height", "HEIGHT", "%", pct],
  ["jag", "ROUGH", "%", pct], ["shift", "DRIFT", "PX", ["0", "", "", "", "8"]], ["trails", "TRAILS", "NORMAL", pct]].forEach(([id, label, unit, marks], i) =>
-  rangeKnob(id, { x: 944 + i * 110, y: 510, r: 21, h: 36, label, unit, marks, labelDy: 82 }));
+  rangeKnob(id, { x: COL[i + 2], y: R2 + MID, ...KN, label, unit, marks }));
 // print control strip: tint patches 10–90% in the same halftone screen, registration marks at the ends
-regMark(540, 668);
+regMark(538, 680);
 for (let i = 0; i < 9; i++) {
-  ST += `<path d="${P(rect(566 + i * 52, 656, 52, 24))}" fill="url(#ht-p${i + 1})" stroke="${INK}" stroke-width="0.8"/>`;
-  ST += mono(566 + i * 52 + 26, 694, (i + 1) * 10, 9, "middle");
+  ST += `<path d="${P(rect(566 + i * 82, 668, 82, 24))}" fill="url(#ht-p${i + 1})" stroke="${INK}" stroke-width="0.8"/>`;
+  ST += mono(566 + i * 82 + 41, 706, (i + 1) * 10, 9, "middle");
 }
-regMark(1052, 668);
-ST += mono(1078, 666, "SPECTRAL RELIEF · PROOF 03", 10) + mono(1078, 680, "PRINT CONTROL STRIP · AM 45°", 10);
+regMark(1332, 680);
+ST += mono(1560, 678, "SPECTRAL RELIEF · PROOF 03", 10, "end") + mono(1560, 692, "CONTROL STRIP · AM 45°", 10, "end");
 
-plate(474, 165); plate(474, 540);
+plate((LW + RX) / 2, 165); plate((LW + RX) / 2, (R2 + H) / 2);
 
 /* ---------- mount ---------- */
 const NSV = "http://www.w3.org/2000/svg";
@@ -456,7 +467,7 @@ const dots = (id, size, r, ang = 45) =>
 let pats = dots("ht-shadow", 5.5, 1.9) + dots("ht-dense", 4, 1.5) + dots("ht-face", 6, 1.15);
 for (let i = 1; i <= 9; i++) pats += dots(`ht-p${i}`, 6, Math.sqrt(i / 10 / Math.PI) * 6);
 const svg = document.createElementNS(NSV, "svg");
-svg.setAttribute("viewBox", "-230 -46 1876 790");
+svg.setAttribute("viewBox", "-26 -22 1666 670");
 svg.setAttribute("role", "img");
 svg.setAttribute("aria-label", "The proof's controls drawn as an equipment panel. Drag a knob up or down to turn it; click keys and switches. The same controls are listed under Precise controls.");
 svg.innerHTML = `<defs>${pats}
@@ -471,7 +482,7 @@ svg.innerHTML = `<defs>${pats}
   </filter></defs>
   <g filter="url(#ink-print)"><g transform="matrix(${MX.a} ${MX.b} ${MX.c} ${MX.d} 0 0)">
   <g>${chassis}</g><g class="c-static">${ST}</g><g class="c-flat"></g>
-  <g class="c-sh-long" fill="url(#ht-shadow)"></g><g class="c-sh-core" fill="${INK}"></g><g class="c-solids"></g></g></g>
+  <g class="c-sh-long" fill="url(#ht-shadow)"></g><g class="c-sh-core" fill="${INK}"></g><g class="c-num">${NUM}</g><g class="c-solids"></g></g></g>
   <g transform="matrix(${MX.a} ${MX.b} ${MX.c} ${MX.d} 0 0)"><g class="c-needle"></g></g>`;
 host.appendChild(svg);
 const q = s => svg.querySelector(s);
@@ -533,11 +544,12 @@ setInterval(refresh, 150); refresh();
 
 // the needle runs on its own, outside the print filter, and only while the console is on screen
 let onScreen = false, needle = 0;
+needleG.innerHTML = meter.needle(0);
 new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(host);
 (function swing() {
   requestAnimationFrame(swing);
   if (!onScreen) return;
-  const lv = window.SR ? window.SR.state().level : 0, target = Math.min(1, Math.sqrt(Math.max(0, lv)) * 1.25);
+  const lv = window.SR ? window.SR.state().level : 0, target = Math.min(1, Math.max(0, (lv - 0.08) / 0.22));   // playing sits around 0.15–0.27
   needle += (target - needle) * (target > needle ? 0.25 : 0.08);
   needleG.innerHTML = meter.needle(needle);
 })();
